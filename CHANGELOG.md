@@ -5,6 +5,18 @@ All notable changes to **KMark** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.1] - 2026-12-01
+
+### Added
+- **Full Window Width View Option (`#413`)**:
+  - Added `View -> Full Window Width` (`Ansicht -> Volle Fensterbreite`, `Command::ToggleFullWindowWidth`) and a corresponding checkbox in *Settings -> Editor & Behavior* so formatted prose in `Formatted (WYSIWYG)` and `Live Preview` modes can expand across the entire window width while preserving the configured `max_prose_width` column setting when toggled off.
+
+### Changed
+- **WYSIWYG Soft-Break Paragraph Reflow & `<br>` Line-Break Support (`#414`)**:
+  - Pre-wrapped paragraphs (soft `\n` breaks without trailing `"  "`, unescaped `'\\'`, or `<br>`) now flow seamlessly together as continuous prose in `Formatted (WYSIWYG)` mode per CommonMark while preserving exact `Rope` byte offsets and multi-line inline formatting (`Live Preview`, `Source`, and `TXT` keep physical source lines).
+  - Explicit HTML `<br>`, `<br/>`, and `<br />` tags (outside inline code and escapes) now hide their raw markup and render as real visual line breaks in `Formatted` mode — including inside **GFM table cells** — with single-keypress `Left` / `Right` / `Backspace` traversal and clean `<br>` output in HTML5 export.
+  - `Format -> Format Markdown Document` (`Ctrl+Shift+F`, `kmark-cli format`) now idempotently joins soft-wrapped paragraph lines into continuous prose and converts `<br>` tags inside paragraphs into canonical `"  \n"` Markdown hard breaks while preserving `` `<br>` `` in inline code, `\<br>`, and `<br>` inside GFM table cells.
+
 ## [0.2.0] - 2026-11-21
 
 ### Added

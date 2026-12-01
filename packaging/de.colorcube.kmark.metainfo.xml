@@ -43,6 +43,11 @@
   </provides>
   <content_rating type="oars-1.1" />
   <releases>
+    <release version="0.2.1" date="2026-12-01">
+      <description>
+        <p>Full Window Width view option, seamless CommonMark soft-break paragraph reflow in WYSIWYG mode, visual line-break rendering for HTML br tags in paragraphs and GFM table cells, and paragraph reflow plus br cleanup in Format Markdown Document.</p>
+      </description>
+    </release>
     <release version="0.2.0" date="2026-11-21">
       <description>
         <p>Automatic bare URL and autolink recognition across all view modes with Ctrl+Click, hover tooltip, and context menu actions, plus explicit conversion of console box-drawing tables, CSV, TSV, and clipboard HTML tables into Markdown tables.</p>

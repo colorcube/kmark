@@ -1,5 +1,5 @@
 Name:           kmark
-Version:        0.2.0
+Version:        0.2.1
 Release:        1%{?dist}
 Summary:        Native WYSIWYG Markdown and plain-text editor for KDE Plasma
 License:        GPL-3.0-or-later
@@ -43,6 +43,11 @@ Frameworks 6 shell.
 %{_datadir}/metainfo/de.colorcube.kmark.metainfo.xml
 
 %changelog
+* Tue Dec 01 2026 René Fritz <rf@colorcube.de> - 0.2.1-1
+- Add Full Window Width toggle in View menu and Settings
+- Reflow soft-wrapped paragraphs in WYSIWYG mode and Format Markdown Document
+- Render HTML br line breaks cleanly in paragraphs and GFM table cells
+
 * Sat Nov 21 2026 René Fritz <rf@colorcube.de> - 0.2.0-1
 - Automatic bare URL and autolink recognition across all view modes with Ctrl+Click, tooltip, and context menu
 - Convert console box-drawing, CSV, TSV, and clipboard HTML tables to Markdown tables (Ctrl+Alt+T / Ctrl+Alt+V)
