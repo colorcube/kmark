@@ -445,6 +445,7 @@ AppSettings AppSettings::load() {
     s.showLineNumbers = qs.value(QStringLiteral("showLineNumbers"), s.showLineNumbers).toBool();
     s.focusMode = qs.value(QStringLiteral("focusMode"), s.focusMode).toBool();
     s.typewriterMode = qs.value(QStringLiteral("typewriterMode"), s.typewriterMode).toBool();
+    s.fullWindowWidth = qs.value(QStringLiteral("fullWindowWidth"), s.fullWindowWidth).toBool();
     s.singleInstanceTabs = qs.value(QStringLiteral("singleInstanceTabs"), s.singleInstanceTabs).toBool();
     qs.endGroup();
 
@@ -532,6 +533,7 @@ void AppSettings::save() const {
     qs.setValue(QStringLiteral("showLineNumbers"), showLineNumbers);
     qs.setValue(QStringLiteral("focusMode"), focusMode);
     qs.setValue(QStringLiteral("typewriterMode"), typewriterMode);
+    qs.setValue(QStringLiteral("fullWindowWidth"), fullWindowWidth);
     qs.setValue(QStringLiteral("singleInstanceTabs"), singleInstanceTabs);
     qs.endGroup();
 
@@ -697,6 +699,7 @@ KMarkLayoutSettings AppSettings::toLayoutSettings(uint8_t currentViewMode) const
     ls.view_mode = currentViewMode;
     ls.heading_marks = headingMarks;
     ls.word_wrap = wordWrap;
+    ls.full_window_width = fullWindowWidth;
     ls.show_line_numbers = showLineNumbers;
     ls.focus_mode = focusMode;
     ls.typewriter_mode = typewriterMode;

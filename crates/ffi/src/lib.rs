@@ -253,6 +253,7 @@ pub struct KMarkLayoutSettings {
     pub show_line_numbers: bool,
     pub focus_mode: bool,
     pub typewriter_mode: bool,
+    pub full_window_width: bool,
     pub base_font_px: f32,
     pub line_spacing: f32,
     pub max_prose_width: f32,
@@ -267,6 +268,7 @@ impl Default for KMarkLayoutSettings {
             show_line_numbers: false,
             focus_mode: false,
             typewriter_mode: false,
+            full_window_width: false,
             base_font_px: 16.0,
             line_spacing: 1.42,
             max_prose_width: 880.0,
@@ -914,6 +916,7 @@ pub extern "C" fn kmark_session_get_layout_settings(
             show_line_numbers: cfg.show_line_numbers,
             focus_mode: cfg.focus_mode,
             typewriter_mode: cfg.typewriter_mode,
+            full_window_width: cfg.full_window_width,
             base_font_px: cfg.base_font_px,
             line_spacing: cfg.line_spacing_scale,
             max_prose_width: cfg.max_prose_width_px,
@@ -945,6 +948,7 @@ pub extern "C" fn kmark_session_set_layout_settings(
             show_line_numbers: settings.show_line_numbers,
             focus_mode: settings.focus_mode,
             typewriter_mode: settings.typewriter_mode,
+            full_window_width: settings.full_window_width,
             base_font_px: settings.base_font_px,
             line_spacing_scale: settings.line_spacing,
             max_prose_width_px: settings.max_prose_width,
@@ -1266,6 +1270,7 @@ pub extern "C" fn kmark_session_exec_command(session: *mut KMarkSession, cmd_id:
             52 => Some(Command::SetHeadingMarks(HeadingMarkStyle::HashSymbol)),
             53 => Some(Command::SetHeadingMarks(HeadingMarkStyle::None)),
             54 => Some(Command::ConvertToTable),
+            55 => Some(Command::ToggleFullWindowWidth),
             _ => None,
         };
         if let Some(cmd) = mapped {
@@ -2224,6 +2229,7 @@ mod tests {
             view_mode: 1,
             heading_marks: 2,
             word_wrap: false,
+            full_window_width: true,
             show_line_numbers: true,
             focus_mode: true,
             typewriter_mode: true,
@@ -2236,12 +2242,16 @@ mod tests {
         assert_eq!(got.view_mode, 1);
         assert_eq!(got.heading_marks, 2);
         assert!(!got.word_wrap);
+        assert!(got.full_window_width);
         assert!(got.show_line_numbers);
         assert!(got.focus_mode);
         assert!(got.typewriter_mode);
         assert!((got.base_font_px - 19.0).abs() < 0.01);
         assert!((got.line_spacing - 1.55).abs() < 0.01);
         assert!((got.max_prose_width - 960.0).abs() < 0.01);
+
+        kmark_session_exec_command(ptr, 55); // KMARK_ACT_TOGGLE_FULL_WIDTH
+        assert!(!kmark_session_get_layout_settings(ptr).full_window_width);
 
         // Insert a 2x2 table, align first column center, and verify toolbar_state
         kmark_session_insert_table(ptr, 2, 2);

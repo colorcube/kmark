@@ -207,6 +207,7 @@ private:
     QAction* m_actMarksNone = nullptr;
     QAction* m_actLineNumbers = nullptr;
     QAction* m_actWrap = nullptr;
+    QAction* m_actFullWidth = nullptr;
     QAction* m_actFocus = nullptr;
     QAction* m_actTypewriter = nullptr;
     QAction* m_actZoomIn = nullptr;

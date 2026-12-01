@@ -89,6 +89,7 @@ pub struct LayoutOptionsUpdate {
     pub show_line_numbers: bool,
     pub focus_mode: bool,
     pub typewriter_mode: bool,
+    pub full_window_width: bool,
     pub base_font_px: f32,
     pub line_spacing_scale: f32,
     pub max_prose_width_px: f32,
@@ -827,6 +828,7 @@ impl Session {
         self.layout_config.show_line_numbers = opts.show_line_numbers;
         self.layout_config.focus_mode = opts.focus_mode;
         self.layout_config.typewriter_mode = opts.typewriter_mode;
+        self.layout_config.full_window_width = opts.full_window_width;
         self.layout_config.base_font_px = opts.base_font_px.clamp(10.0, 40.0);
         self.layout_config.line_spacing_scale = opts.line_spacing_scale.clamp(1.10, 2.20);
         self.layout_config.max_prose_width_px = opts.max_prose_width_px.clamp(500.0, 2400.0);
@@ -1147,6 +1149,10 @@ impl Session {
                 self.layout_config.typewriter_mode = !self.layout_config.typewriter_mode;
                 return;
             }
+            Command::ToggleFullWindowWidth => {
+                self.layout_config.full_window_width = !self.layout_config.full_window_width;
+                return;
+            }
             Command::ZoomIn => {
                 self.layout_config.base_font_px =
                     (self.layout_config.base_font_px + 1.5).clamp(10.0, 40.0);
@@ -1364,6 +1370,7 @@ impl Session {
             | Command::ToggleWordWrap
             | Command::ToggleFocusMode
             | Command::ToggleTypewriterMode
+            | Command::ToggleFullWindowWidth
             | Command::ZoomIn
             | Command::ZoomOut
             | Command::ZoomReset => {}
@@ -2193,6 +2200,7 @@ impl Session {
             show_line_numbers: self.layout_config.show_line_numbers,
             focus_mode: self.layout_config.focus_mode,
             typewriter_mode: self.layout_config.typewriter_mode,
+            full_window_width: self.layout_config.full_window_width,
             ui_german: self.layout_config.ui_german,
             palette: self.layout_config.palette,
         })
@@ -2222,6 +2230,7 @@ pub struct RenderStateStamp {
     pub show_line_numbers: bool,
     pub focus_mode: bool,
     pub typewriter_mode: bool,
+    pub full_window_width: bool,
     pub ui_german: bool,
     pub palette: kmark_layout::ThemePalette,
 }

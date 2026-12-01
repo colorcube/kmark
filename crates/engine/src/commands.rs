@@ -94,6 +94,7 @@ pub enum Command {
     ToggleWordWrap,
     ToggleFocusMode,
     ToggleTypewriterMode,
+    ToggleFullWindowWidth,
     ZoomIn,
     ZoomOut,
     ZoomReset,
@@ -345,6 +346,13 @@ pub const COMMAND_CATALOG: &[CommandDescriptor] = &[
         label_de: "Zeilennummern anzeigen",
         shortcut: "F11",
         icon_theme: "view-list-numeric",
+        category_de: "Ansicht",
+    },
+    CommandDescriptor {
+        id: "view.full_window_width",
+        label_de: "Volle Fensterbreite",
+        shortcut: "",
+        icon_theme: "zoom-fit-width",
         category_de: "Ansicht",
     },
 ];

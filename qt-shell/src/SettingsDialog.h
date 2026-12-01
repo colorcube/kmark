@@ -66,6 +66,7 @@ private:
     /* Editor & View */
     QComboBox* m_defaultModeCombo = nullptr;
     QSpinBox* m_maxWidthSpin = nullptr;
+    QCheckBox* m_chkFullWidth = nullptr;
     QCheckBox* m_chkWordWrap = nullptr;
     QCheckBox* m_chkLineNumbers = nullptr;
     QCheckBox* m_chkFocusMode = nullptr;

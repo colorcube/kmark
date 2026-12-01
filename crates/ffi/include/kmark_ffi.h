@@ -174,6 +174,7 @@ enum KMarkCommandId {
     KMARK_ACT_MARKS_HASH            = 52,
     KMARK_ACT_MARKS_NONE            = 53,
     KMARK_ACT_CONVERT_TO_TABLE      = 54,
+    KMARK_ACT_TOGGLE_FULL_WIDTH     = 55,
 };
 
 /* Key codes */
@@ -276,6 +277,7 @@ typedef struct KMarkLayoutSettings {
     bool show_line_numbers;
     bool focus_mode;
     bool typewriter_mode;
+    bool full_window_width;
     float base_font_px;
     float line_spacing;
     float max_prose_width;

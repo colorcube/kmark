@@ -1388,6 +1388,10 @@ void MainWindow::setupMenusAndToolbars() {
     m_actWrap->setShortcut(QKeySequence(Qt::Key_F10));
     connect(m_actWrap, &QAction::triggered, this, [this]() { dispatchCommand(KMARK_ACT_TOGGLE_WORD_WRAP); });
 
+    m_actFullWidth = m_viewMenu->addAction(icon("zoom-fit-width"), QString());
+    m_actFullWidth->setCheckable(true);
+    connect(m_actFullWidth, &QAction::triggered, this, [this]() { dispatchCommand(KMARK_ACT_TOGGLE_FULL_WIDTH); });
+
     m_actFocus = m_viewMenu->addAction(QString());
     m_actFocus->setCheckable(true);
     connect(m_actFocus, &QAction::triggered, this, [this]() { dispatchCommand(KMARK_ACT_TOGGLE_FOCUS_MODE); });
@@ -1840,6 +1844,7 @@ void MainWindow::retranslateUi() {
 
     m_actLineNumbers->setText(T("Show &Line Numbers", "&Zeilennummern anzeigen"));
     m_actWrap->setText(T("Dynamic &Word Wrap", "Dynamischer Zeilen&umbruch"));
+    m_actFullWidth->setText(T("Full &Window Width", "Volle &Fensterbreite"));
     m_actFocus->setText(T("Focus Mode (Highlight Active Block)", "Fokus-Modus (aktiven Absatz hervorheben)"));
     m_actTypewriter->setText(T("Typewriter Mode (Center Caret)", "Schreibmaschinen-Modus (Cursor zentrieren)"));
     m_actZoomIn->setText(T("Zoom &In", "Schrift ver&größern"));
@@ -1976,6 +1981,7 @@ void MainWindow::syncUiState() {
     }
     m_actLineNumbers->setChecked(ls.show_line_numbers);
     m_actWrap->setChecked(ls.word_wrap);
+    m_actFullWidth->setChecked(ls.full_window_width);
     m_actFocus->setChecked(ls.focus_mode);
     m_actTypewriter->setChecked(ls.typewriter_mode);
 
@@ -3166,6 +3172,7 @@ void MainWindow::syncSettingsFromRuntime(bool persistNow) {
     }
     m_settings.headingMarks = ls.heading_marks;
     m_settings.wordWrap = ls.word_wrap;
+    m_settings.fullWindowWidth = ls.full_window_width;
     m_settings.showLineNumbers = ls.show_line_numbers;
     m_settings.focusMode = ls.focus_mode;
     m_settings.typewriterMode = ls.typewriter_mode;

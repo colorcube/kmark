@@ -341,6 +341,10 @@ SettingsDialog::SettingsDialog(const AppSettings& current, UiLang lang, QWidget*
     editorForm->addRow(T("Max column width:", "Max. Textspaltenbreite:"), m_maxWidthSpin);
     editorVBox->addLayout(editorForm);
 
+    m_chkFullWidth = new QCheckBox(
+        T("Full window width (no fixed column limit)", "Volle Fensterbreite (keine feste Spaltenbreite)"),
+        editorGroup
+    );
     m_chkWordWrap = new QCheckBox(T("Dynamic word wrap (F10)", "Dynamischer Zeilenumbruch (F10)"), editorGroup);
     m_chkLineNumbers = new QCheckBox(T("Show line numbers in Formatted mode (F11)", "Zeilennummern im Formatierten Modus (F11)"), editorGroup);
     m_chkFocusMode = new QCheckBox(T("Focus mode (highlight active paragraph)", "Fokus-Modus (aktiven Absatz hervorheben)"), editorGroup);
@@ -356,6 +360,7 @@ SettingsDialog::SettingsDialog(const AppSettings& current, UiLang lang, QWidget*
         )
     );
 
+    editorVBox->addWidget(m_chkFullWidth);
     editorVBox->addWidget(m_chkWordWrap);
     editorVBox->addWidget(m_chkLineNumbers);
     editorVBox->addWidget(m_chkFocusMode);
@@ -572,6 +577,12 @@ SettingsDialog::SettingsDialog(const AppSettings& current, UiLang lang, QWidget*
             m_working.wordWrap = v;
         }
     });
+    connect(m_chkFullWidth, &QCheckBox::toggled, this, [this](bool v) {
+        if (!m_syncing) {
+            m_working.fullWindowWidth = v;
+            m_maxWidthSpin->setEnabled(!v);
+        }
+    });
     connect(m_chkLineNumbers, &QCheckBox::toggled, this, [this](bool v) {
         if (!m_syncing) {
             m_working.showLineNumbers = v;
@@ -664,8 +675,10 @@ void SettingsDialog::loadWorkingIntoControls() {
     const int vmIdx = m_defaultModeCombo->findData(static_cast<int>(m_working.defaultViewMode));
     m_defaultModeCombo->setCurrentIndex(std::max(0, vmIdx));
     m_maxWidthSpin->setValue(static_cast<int>(std::lround(m_working.maxProseWidth)));
+    m_maxWidthSpin->setEnabled(!m_working.fullWindowWidth);
 
     m_chkWordWrap->setChecked(m_working.wordWrap);
+    m_chkFullWidth->setChecked(m_working.fullWindowWidth);
     m_chkLineNumbers->setChecked(m_working.showLineNumbers);
     m_chkFocusMode->setChecked(m_working.focusMode);
     m_chkTypewriter->setChecked(m_working.typewriterMode);

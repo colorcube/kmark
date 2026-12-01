@@ -86,6 +86,8 @@ pub struct LayoutConfig {
     pub show_line_numbers: bool,
     pub focus_mode: bool,
     pub typewriter_mode: bool,
+    #[serde(default)]
+    pub full_window_width: bool,
     pub max_prose_width_px: f32,
     pub ui_german: bool,
     pub palette: ThemePalette,
@@ -102,6 +104,7 @@ impl Default for LayoutConfig {
             show_line_numbers: false,
             focus_mode: false,
             typewriter_mode: false,
+            full_window_width: false,
             max_prose_width_px: 880.0,
             ui_german: true,
             palette: ThemePalette::breeze_light(),
@@ -593,7 +596,8 @@ pub fn build_viewport_frame_cached(
     let prose_w = if matches!(
         req.config.view_mode,
         ViewMode::Wysiwyg | ViewMode::LivePreview
-    ) && req.config.max_prose_width_px > 200.0
+    ) && !req.config.full_window_width
+        && req.config.max_prose_width_px > 200.0
     {
         (avail_w - CANVAS_PAD_X * 2.0).clamp(MIN_PROSE_W, req.config.max_prose_width_px)
     } else {

@@ -1079,4 +1079,47 @@ Absatz danach";
         prose_sess.jump_to_byte_offset(10);
         assert!(!prose_sess.can_convert_to_table());
     }
+
+    #[test]
+    fn toggles_full_window_width_while_preserving_configured_max_prose_width() {
+        let mut session = Session::new_headless();
+        session.insert_text(&"Breiter Fließtext über die gesamte Fensterbreite. ".repeat(24));
+        let mut measurer = kmark_layout::FallbackMeasurer;
+
+        // Default: capped at max_prose_width_px (880 px), centered in a 1600 px viewport
+        assert!(!session.layout_config().full_window_width);
+        assert_eq!(session.layout_config().max_prose_width_px, 880.0);
+        let capped_rows = {
+            let frame = session
+                .render_viewport(1600.0, 900.0, &mut measurer)
+                .unwrap();
+            assert!(!frame.visual_rows.is_empty());
+            assert!(frame.visual_rows[0].spans[0].x > 200.0);
+            frame.visual_rows.len()
+        };
+
+        // Toggle Full Window Width ON: prose expands to full viewport width (~1504 px) and wraps into fewer rows
+        session.execute_command(Command::ToggleFullWindowWidth);
+        assert!(session.layout_config().full_window_width);
+        assert_eq!(session.layout_config().max_prose_width_px, 880.0);
+        {
+            let frame = session
+                .render_viewport(1600.0, 900.0, &mut measurer)
+                .unwrap();
+            assert!(frame.visual_rows[0].spans[0].x < 100.0);
+            assert!(frame.visual_rows.len() < capped_rows);
+        }
+
+        // Toggle Full Window Width OFF: original max_prose_width_px (880 px) is restored intact
+        session.execute_command(Command::ToggleFullWindowWidth);
+        assert!(!session.layout_config().full_window_width);
+        assert_eq!(session.layout_config().max_prose_width_px, 880.0);
+        {
+            let frame = session
+                .render_viewport(1600.0, 900.0, &mut measurer)
+                .unwrap();
+            assert!(frame.visual_rows[0].spans[0].x > 200.0);
+            assert_eq!(frame.visual_rows.len(), capped_rows);
+        }
+    }
 }
