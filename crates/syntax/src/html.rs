@@ -185,6 +185,9 @@ fn render_inline_html(raw: &str) -> String {
         let slice = raw.get(tok.range.clone()).unwrap_or("");
         match tok.kind {
             InlineTokenKind::SyntaxMarker => {}
+            InlineTokenKind::LineBreak => {
+                out.push_str("<br>");
+            }
             InlineTokenKind::Image {
                 alt,
                 src,
@@ -280,8 +283,8 @@ fn escape_html(s: &str) -> String {
 }
 
 /// Appends the inline HTML of consecutive source lines, joined by soft line breaks. A line ending
-/// in two or more spaces or a backslash (CommonMark hard break) is followed by `<br>`; on the last
-/// line such markers are kept as plain text, as in CommonMark.
+/// in two or more spaces or an unescaped backslash (CommonMark hard break) is followed by `<br>`;
+/// on the last line such markers are kept as plain text, as in CommonMark.
 fn push_joined_lines(
     body: &mut String,
     rope: &Rope,
@@ -294,17 +297,15 @@ fn push_joined_lines(
             body.push_str(&render_inline_html(raw.trim_end_matches(' ')));
             break;
         }
-        if let Some(stripped) = raw.strip_suffix('\\') {
-            body.push_str(&render_inline_html(stripped));
+        if let Some(suffix_len) = crate::inline::hard_break_suffix_len(raw) {
+            let content = raw
+                .get(..raw.len().saturating_sub(suffix_len))
+                .unwrap_or("");
+            body.push_str(&render_inline_html(content));
             body.push_str("<br>\n");
         } else {
-            let trimmed = raw.trim_end_matches(' ');
-            body.push_str(&render_inline_html(trimmed));
-            if raw.len().saturating_sub(trimmed.len()) >= 2 {
-                body.push_str("<br>\n");
-            } else {
-                body.push('\n');
-            }
+            body.push_str(&render_inline_html(raw.trim_end_matches(' ')));
+            body.push('\n');
         }
     }
 }

@@ -15,7 +15,8 @@ pub use blocks::{
 pub use html::export_html_document;
 pub use inline::{
     DetectedUrl, ImageSize, InlineToken, InlineTokenKind, StyleFlags, active_styles_at,
-    find_urls_in_text, format_markdown_image, parse_inline_tokens,
+    find_urls_in_text, format_markdown_image, hard_break_suffix_len, parse_html_br_tag,
+    parse_inline_tokens,
 };
 pub use outline::{
     OutlineEntry, extract_outline, heading_slug, strip_inline_syntax, update_outline_changed_rope,
@@ -362,5 +363,36 @@ Absatz danach
         assert_eq!(found[1].url, "https://kde.org");
         assert_eq!(&raw_line[found[2].range.clone()], "https://qt.io");
         assert_eq!(found[2].url, "https://qt.io");
+    }
+
+    #[test]
+    fn tokenizes_html_br_line_breaks_and_exports_clean_html() {
+        let line = "Eins<br>Zwei<br/>Drei<BR />Vier `<br>` \\<br> <brand>";
+        let tokens = parse_inline_tokens(0, line);
+        assert_eq!(tokens.first().unwrap().range.start, 0);
+        assert_eq!(tokens.last().unwrap().range.end, line.len());
+        for pair in tokens.windows(2) {
+            assert_eq!(pair[0].range.end, pair[1].range.start);
+        }
+
+        let br_slices: Vec<&str> = tokens
+            .iter()
+            .filter(|t| t.kind == InlineTokenKind::LineBreak)
+            .map(|t| &line[t.range.clone()])
+            .collect();
+        assert_eq!(br_slices, vec!["<br>", "<br/>", "<BR />"]);
+
+        assert_eq!(hard_break_suffix_len("weich"), None);
+        assert_eq!(hard_break_suffix_len("ein Leerzeichen "), None);
+        assert_eq!(hard_break_suffix_len("zwei Leerzeichen  "), Some(2));
+        assert_eq!(hard_break_suffix_len("Backslash\\"), Some(1));
+        assert_eq!(hard_break_suffix_len("Escaped\\\\"), None);
+
+        let md = "Zeile A<br>Zeile B und `<br>`\n\n| Spalte |\n| --- |\n| Oben<br/>Unten |\n";
+        let rope = Rope::from_str(md);
+        let blocks = parse_blocks(&rope);
+        let html = export_html_document("Breaks", &rope, &blocks);
+        assert!(html.contains("<p>Zeile A<br>Zeile B und <code>&lt;br&gt;</code></p>"));
+        assert!(html.contains("<td>Oben<br>Unten</td>"));
     }
 }

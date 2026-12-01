@@ -1122,4 +1122,118 @@ Absatz danach";
             assert_eq!(frame.visual_rows.len(), capped_rows);
         }
     }
+
+    #[test]
+    fn wysiwyg_reflows_soft_wrapped_paragraphs_and_renders_br_and_hard_breaks() {
+        let mut measurer = kmark_layout::FallbackMeasurer;
+
+        // 1. Soft-wrapped 3-line paragraph reflows onto 1 visual row on a wide WYSIWYG viewport,
+        //    including inline bold spanning across a soft `\n`, while LivePreview keeps 3 physical rows!
+        let mut session = Session::new_headless();
+        session.execute_command(Command::SetViewMode(ViewMode::Wysiwyg));
+        session.execute_command(Command::ToggleFullWindowWidth);
+        session.insert_text("Kurze erste Zeile\nmit **fettem\nText** am Ende.");
+
+        let wysiwyg_frame = session
+            .render_viewport(1600.0, 900.0, &mut measurer)
+            .unwrap();
+        assert_eq!(wysiwyg_frame.visual_rows.len(), 1);
+
+        session.execute_command(Command::SetViewMode(ViewMode::LivePreview));
+        let live_frame = session
+            .render_viewport(1600.0, 900.0, &mut measurer)
+            .unwrap();
+        assert_eq!(live_frame.visual_rows.len(), 3);
+
+        // 2. Explicit hard breaks (`  \n`, `\\\n`, `<br>`, `<br/>`, `<br />`) and `<br>` in GFM table cells
+        let mut hb_sess = Session::new_headless();
+        hb_sess.execute_command(Command::SetViewMode(ViewMode::Wysiwyg));
+        hb_sess.execute_command(Command::ToggleFullWindowWidth);
+        hb_sess.insert_text("Zeile 1  \nZeile 2\\\nZeile 3<br>Zeile 4<br />\nZeile 5");
+
+        let hb_frame = hb_sess
+            .render_viewport(1600.0, 900.0, &mut measurer)
+            .unwrap();
+        assert_eq!(hb_frame.visual_rows.len(), 5);
+
+        // Stepping Left / Right and Backspace across hidden `<br>` in WYSIWYG takes 1 keypress
+        let z4_pos = hb_sess
+            .active_doc()
+            .unwrap()
+            .rope
+            .to_string_lossless()
+            .find("Zeile 4")
+            .unwrap();
+        hb_sess.jump_to_byte_offset(z4_pos);
+        hb_sess.handle_key(KeyCode::Left, KeyModifiers::default());
+        assert_eq!(hb_sess.active_doc().unwrap().selection.head, z4_pos - 4); // right before `<br>`
+        hb_sess.handle_key(KeyCode::Right, KeyModifiers::default());
+        assert_eq!(hb_sess.active_doc().unwrap().selection.head, z4_pos); // right after `<br>`
+        hb_sess.handle_key(KeyCode::Backspace, KeyModifiers::default());
+        assert!(
+            hb_sess
+                .active_doc()
+                .unwrap()
+                .rope
+                .to_string_lossless()
+                .contains("Zeile 3Zeile 4")
+        );
+
+        // GFM table cell with `<br>` splits into 2 visual rows inside the cell
+        let mut tbl_sess = Session::new_headless();
+        tbl_sess.execute_command(Command::SetViewMode(ViewMode::Wysiwyg));
+        tbl_sess.insert_text("| Spalte |\n| --- |\n| Oben<br>Unten |");
+        let tbl_frame = tbl_sess
+            .render_viewport(900.0, 600.0, &mut measurer)
+            .unwrap();
+        // 1 header row + 2 sub-rows inside the body cell = 3 visual rows
+        assert_eq!(tbl_frame.visual_rows.len(), 3);
+    }
+
+    #[test]
+    fn format_markdown_document_reflows_paragraphs_and_converts_br_except_in_tables_and_code() {
+        let input = "\
+Dies ist ein fertig bei 72 Zeichen
+umgebrochener Absatz, der wieder
+als sauberer Fließtext zusammengefügt wird.
+
+Zeile A<br>Zeile B <br/> Zeile C<br />
+Zeile D und Inline-Code `<br>` sowie \\<br> maskiert.
+
+Erste mit Space-Break  
+Zweite mit Backslash\\
+Dritte weich
+weitergeführt.
+
+| Spalte A | Spalte B |
+| --- | --- |
+| Eins<br>Zwei | `<br/>` bleibt |
+";
+
+        let mut session = Session::new_headless();
+        session.insert_text(input);
+        assert!(session.format_active_document());
+
+        let formatted = session.active_doc().unwrap().rope.to_string_lossless();
+        let expected = "\
+Dies ist ein fertig bei 72 Zeichen umgebrochener Absatz, der wieder als sauberer Fließtext zusammengefügt wird.
+
+Zeile A  
+Zeile B  
+Zeile C  
+Zeile D und Inline-Code `<br>` sowie \\<br> maskiert.
+
+Erste mit Space-Break  
+Zweite mit Backslash\\
+Dritte weich weitergeführt.
+
+| Spalte A     | Spalte B       |
+| ------------ | -------------- |
+| Eins<br>Zwei | `<br/>` bleibt |
+";
+        assert_eq!(formatted, expected);
+
+        // Formatter must remain 100% idempotent on already formatted output
+        assert!(!session.format_active_document());
+    }
 }

@@ -187,14 +187,7 @@ fn format_single_block(
             }
         }
         BlockKind::Paragraph { ref lines } => {
-            let last_idx = lines.len().saturating_sub(1);
-            for (idx, (_, r)) in lines.iter().enumerate() {
-                if idx > 0 {
-                    out.push('\n');
-                }
-                let raw = rope.slice_to_string(r.clone());
-                out.push_str(&clean_prose_line(&raw, idx == last_idx));
-            }
+            format_paragraph_lines(rope, lines, out);
         }
         BlockKind::ListItem {
             indent_spaces,
@@ -337,12 +330,12 @@ fn format_single_block(
 }
 
 /// Strips accidental trailing spaces/tabs while preserving CommonMark hard line breaks (`  ` or `\`)
-/// on non-final lines of a multi-line paragraph, list item, or blockquote.
+/// on non-final lines of a multi-line list item or blockquote.
 fn clean_prose_line(raw: &str, is_last_in_block: bool) -> String {
     if is_last_in_block {
         return raw.trim_end_matches([' ', '\t']).to_owned();
     }
-    if raw.ends_with('\\') {
+    if kmark_syntax::hard_break_suffix_len(raw) == Some(1) && raw.ends_with('\\') {
         return raw.to_owned();
     }
     let trimmed = raw.trim_end_matches([' ', '\t']);
@@ -354,4 +347,208 @@ fn clean_prose_line(raw: &str, is_last_in_block: bool) -> String {
     } else {
         trimmed.to_owned()
     }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum HardBreakAfter {
+    None,
+    TwoSpaces,
+    Backslash,
+}
+
+/// Reflows soft-wrapped paragraph source lines into continuous prose while preserving explicit
+/// CommonMark hard line breaks (`  \n`, `\\\n`) and converting unquoted `<br>` / `<br/>` / `<br />`
+/// tags (outside inline code spans) into clean `"  \n"` Markdown hard breaks.
+fn format_paragraph_lines(
+    rope: &Rope,
+    lines: &[(usize, std::ops::Range<usize>)],
+    out: &mut String,
+) {
+    let last_idx = lines.len().saturating_sub(1);
+    let mut segments: Vec<(String, HardBreakAfter)> = Vec::new();
+    let mut cur_seg = String::new();
+
+    for (idx, (_, r)) in lines.iter().enumerate() {
+        let raw = rope.slice_to_string(r.clone());
+        let is_last = idx == last_idx;
+        let trimmed_end = raw.trim_end_matches([' ', '\t']);
+
+        let append_piece = |buf: &mut String, piece: &str| {
+            if buf.is_empty() {
+                buf.push_str(piece);
+            } else {
+                let piece_clean = piece.trim_start_matches([' ', '\t']);
+                if !piece_clean.is_empty() {
+                    if !buf.ends_with(' ') {
+                        buf.push(' ');
+                    }
+                    buf.push_str(piece_clean);
+                }
+            }
+        };
+
+        if !is_last && !ends_with_unquoted_html_br(trimmed_end) {
+            if kmark_syntax::hard_break_suffix_len(&raw) == Some(1) && raw.ends_with('\\') {
+                let without_bs = raw
+                    .get(..raw.len().saturating_sub(1))
+                    .unwrap_or("")
+                    .trim_end_matches([' ', '\t']);
+                append_piece(&mut cur_seg, without_bs);
+                segments.push((std::mem::take(&mut cur_seg), HardBreakAfter::Backslash));
+                continue;
+            }
+            let trailing_spaces = raw
+                .get(trimmed_end.len()..)
+                .map_or(0, |tail| tail.bytes().filter(|&b| b == b' ').count());
+            if trailing_spaces >= 2 {
+                append_piece(&mut cur_seg, trimmed_end);
+                segments.push((std::mem::take(&mut cur_seg), HardBreakAfter::TwoSpaces));
+                continue;
+            }
+        }
+
+        append_piece(&mut cur_seg, trimmed_end);
+        if is_last {
+            segments.push((std::mem::take(&mut cur_seg), HardBreakAfter::None));
+        }
+    }
+
+    for (seg_idx, (segment, break_after)) in segments.iter().enumerate() {
+        let pieces = split_prose_at_html_br(segment);
+        if pieces.len() == 1 {
+            out.push_str(pieces[0].trim_end_matches([' ', '\t']));
+            match break_after {
+                HardBreakAfter::TwoSpaces => out.push_str("  \n"),
+                HardBreakAfter::Backslash => out.push_str("\\\n"),
+                HardBreakAfter::None => {}
+            }
+            continue;
+        }
+
+        let last_p = pieces.len().saturating_sub(1);
+        let is_final_segment = seg_idx.saturating_add(1) == segments.len();
+        for (p_idx, raw_piece) in pieces.iter().enumerate() {
+            let trimmed_right = raw_piece.trim_end_matches([' ', '\t']);
+            let clean = if p_idx > 0 {
+                trimmed_right.trim_start_matches([' ', '\t'])
+            } else {
+                trimmed_right
+            };
+
+            if p_idx == last_p {
+                if clean.is_empty() {
+                    if !is_final_segment {
+                        // Segment ended with `<br>` before a subsequent segment: emit single hard break
+                        out.push_str("  \n");
+                    }
+                } else {
+                    out.push_str(clean);
+                    match break_after {
+                        HardBreakAfter::TwoSpaces => out.push_str("  \n"),
+                        HardBreakAfter::Backslash => out.push_str("\\\n"),
+                        HardBreakAfter::None => {}
+                    }
+                }
+            } else if clean.is_empty() {
+                // Consecutive `<br><br>` inside a paragraph becomes a clean, idempotent paragraph break
+                if !out.ends_with("\n\n") && !out.is_empty() {
+                    if let Some(stripped) = out.strip_suffix("  \n") {
+                        let base_len = stripped.len();
+                        out.truncate(base_len);
+                    }
+                    out.push_str("\n\n");
+                }
+            } else {
+                out.push_str(clean);
+                // Peek ahead: if the very next piece is trailing empty at paragraph end, skip `"  \n"`
+                let next_is_dangling_final_empty = p_idx.saturating_add(1) == last_p
+                    && is_final_segment
+                    && *break_after == HardBreakAfter::None
+                    && pieces[last_p].trim_matches([' ', '\t']).is_empty();
+                if !next_is_dangling_final_empty {
+                    out.push_str("  \n");
+                }
+            }
+        }
+    }
+}
+
+fn ends_with_unquoted_html_br(s: &str) -> bool {
+    let pieces = split_prose_at_html_br(s);
+    pieces.len() > 1 && pieces.last().is_some_and(|tail| tail.is_empty())
+}
+
+/// Splits `s` at unescaped `<br>` / `<br/>` / `<br />` tags outside inline backtick code spans.
+fn split_prose_at_html_br(s: &str) -> Vec<&str> {
+    let bytes = s.as_bytes();
+    let len = bytes.len();
+    let mut out = Vec::new();
+    let mut chunk_start = 0usize;
+    let mut pos = 0usize;
+
+    while pos < len {
+        let b = bytes[pos];
+        if b == b'\\'
+            && pos.saturating_add(1) < len
+            && bytes[pos.saturating_add(1)].is_ascii_punctuation()
+        {
+            pos = next_char_boundary(s, pos.saturating_add(1));
+            continue;
+        }
+        if b == b'`' {
+            let ticks = bytes
+                .get(pos..)
+                .map_or(0, |tail| tail.iter().take_while(|&&c| c == b'`').count());
+            if let Some(close_rel) =
+                find_matching_backtick_run(s.get(pos.saturating_add(ticks)..).unwrap_or(""), ticks)
+            {
+                pos = pos
+                    .saturating_add(ticks)
+                    .saturating_add(close_rel)
+                    .saturating_add(ticks);
+                continue;
+            }
+            pos = pos.saturating_add(ticks.max(1));
+            continue;
+        }
+        if b == b'<'
+            && let Some(tag_len) = kmark_syntax::parse_html_br_tag(s, pos)
+        {
+            out.push(s.get(chunk_start..pos).unwrap_or(""));
+            pos = pos.saturating_add(tag_len);
+            chunk_start = pos;
+            continue;
+        }
+        pos = next_char_boundary(s, pos);
+    }
+
+    out.push(s.get(chunk_start..).unwrap_or(""));
+    out
+}
+
+fn next_char_boundary(s: &str, pos: usize) -> usize {
+    let mut next = pos.saturating_add(1);
+    while next < s.len() && !s.is_char_boundary(next) {
+        next = next.saturating_add(1);
+    }
+    next.min(s.len())
+}
+
+fn find_matching_backtick_run(after: &str, ticks: usize) -> Option<usize> {
+    let bytes = after.as_bytes();
+    let mut i = 0usize;
+    while i < bytes.len() {
+        if bytes[i] == b'`' {
+            let run = bytes
+                .get(i..)
+                .map_or(0, |tail| tail.iter().take_while(|&&c| c == b'`').count());
+            if run == ticks {
+                return Some(i);
+            }
+            i = i.saturating_add(run);
+        } else {
+            i = i.saturating_add(1);
+        }
+    }
+    None
 }

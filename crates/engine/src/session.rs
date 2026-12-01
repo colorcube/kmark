@@ -1667,9 +1667,14 @@ impl Session {
             KeyCode::Backspace | KeyCode::Delete => {
                 tab.armed_styles.clear();
                 let forward = key == KeyCode::Delete;
-                if let Some((r, s, grp)) =
-                    handle_delete_key(&tab.rope, tab.selection, forward, mods.ctrl, tab.view_mode)
-                {
+                if let Some((r, s, grp)) = handle_delete_key(
+                    &tab.rope,
+                    &tab.blocks,
+                    tab.selection,
+                    forward,
+                    mods.ctrl,
+                    tab.view_mode,
+                ) {
                     tab.commit_edit(r, s, grp);
                 }
             }
@@ -1687,6 +1692,7 @@ impl Session {
                 } else {
                     step_horizontal(
                         &tab.rope,
+                        &tab.blocks,
                         tab.selection.head,
                         forward,
                         mods.ctrl,

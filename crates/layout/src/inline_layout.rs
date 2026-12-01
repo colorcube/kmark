@@ -11,6 +11,15 @@ use crate::engine::{
 use crate::measurer::{FontMetrics, FontRole, MeasuredRun, TextMeasurer};
 
 pub(crate) fn layout_inline_line(ctx: &mut LayoutCtx<'_>, spec: InlineLineSpec) -> f32 {
+    let raw_text = ctx.rope.slice_to_string(spec.doc_range.clone());
+    layout_inline_text(ctx, spec, &raw_text)
+}
+
+pub(crate) fn layout_inline_text(
+    ctx: &mut LayoutCtx<'_>,
+    spec: InlineLineSpec,
+    raw_text: &str,
+) -> f32 {
     let InlineLineSpec {
         line_idx,
         doc_range,
@@ -23,7 +32,6 @@ pub(crate) fn layout_inline_line(ctx: &mut LayoutCtx<'_>, spec: InlineLineSpec) 
         base_color,
     } = spec;
 
-    let raw_text = ctx.rope.slice_to_string(doc_range.clone());
     let base_m = ctx
         .measurer
         .font_metrics(FontRole::SansBody, font_px, base_bold, false);
@@ -44,13 +52,14 @@ pub(crate) fn layout_inline_line(ctx: &mut LayoutCtx<'_>, spec: InlineLineSpec) 
         return y + row_h;
     }
 
-    let tokens = parse_inline_tokens(doc_range.start, &raw_text);
+    let tokens = parse_inline_tokens(doc_range.start, raw_text);
 
     // Split tokens at whitespace boundaries when word_wrap is enabled so long lines wrap cleanly!
     let mut cur_x = start_x;
     let mut cur_spans: Vec<PositionedGlyphSpan> = Vec::new();
     let mut sub_start = doc_range.start;
     let mut emitted_any_row = false;
+    let mut after_line_break = false;
 
     let flush_row = |y_pos: f32,
                      end_x: f32,
@@ -70,10 +79,10 @@ pub(crate) fn layout_inline_line(ctx: &mut LayoutCtx<'_>, spec: InlineLineSpec) 
         });
     };
 
-    for tok in tokens {
-        let rel_s = tok.range.start.saturating_sub(doc_range.start);
+    for mut tok in tokens {
+        let mut rel_s = tok.range.start.saturating_sub(doc_range.start);
         let rel_e = tok.range.end.saturating_sub(doc_range.start);
-        let slice = raw_text.get(rel_s..rel_e).unwrap_or("");
+        let mut slice = raw_text.get(rel_s..rel_e).unwrap_or("");
 
         match tok.kind {
             InlineTokenKind::SyntaxMarker if !reveal_raw => {
@@ -90,12 +99,35 @@ pub(crate) fn layout_inline_line(ctx: &mut LayoutCtx<'_>, spec: InlineLineSpec) 
                     link_url: None,
                 });
             }
+            InlineTokenKind::LineBreak if !reveal_raw => {
+                let marker_end = tok.range.end.saturating_sub(1).max(tok.range.start);
+                cur_spans.push(PositionedGlyphSpan {
+                    doc_range: tok.range.start..marker_end,
+                    x: cur_x,
+                    width: 0.0,
+                    measured: MeasuredRun {
+                        total_width: 0.0,
+                        metrics: base_m,
+                        grapheme_ends: Vec::new(),
+                    },
+                    is_hidden_marker: true,
+                    link_url: None,
+                });
+                let taken = std::mem::take(&mut cur_spans);
+                flush_row(y, cur_x, sub_start, marker_end, taken, &mut ctx.visual_rows);
+                emitted_any_row = true;
+                y += row_h;
+                cur_x = start_x;
+                sub_start = tok.range.end;
+                after_line_break = true;
+            }
             InlineTokenKind::Image {
                 ref alt,
                 ref src,
                 ref caption,
                 size,
             } if !reveal_raw => {
+                after_line_break = false;
                 if let Some((nat_w, nat_h)) = ctx.measurer.image_dimensions(src)
                     && nat_w > 0.0
                     && nat_h > 0.0
@@ -259,9 +291,47 @@ pub(crate) fn layout_inline_line(ctx: &mut LayoutCtx<'_>, spec: InlineLineSpec) 
                 cur_x += bw + 2.0;
             }
             _ => {
-                let is_marker = matches!(tok.kind, InlineTokenKind::SyntaxMarker);
+                let is_marker = matches!(
+                    tok.kind,
+                    InlineTokenKind::SyntaxMarker | InlineTokenKind::LineBreak
+                );
                 let is_code = tok.style.contains(StyleFlags::CODE);
                 let is_kbd = tok.style.contains(StyleFlags::KBD);
+
+                // Collapse leading spaces right after a hidden `<br>` (e.g. `<br> Zeile 2` or `<br>\nZeile 2`)
+                // so the new visual line starts flush-left while keeping exact byte offsets!
+                if after_line_break && !reveal_raw && !is_marker && !is_code && !is_kbd {
+                    let lead_ws = slice
+                        .bytes()
+                        .take_while(|&b| b == b' ' || b == b'\t')
+                        .count();
+                    if lead_ws > 0 {
+                        let ws_end = tok.range.start.saturating_add(lead_ws);
+                        cur_spans.push(PositionedGlyphSpan {
+                            doc_range: tok.range.start..ws_end,
+                            x: cur_x,
+                            width: 0.0,
+                            measured: MeasuredRun {
+                                total_width: 0.0,
+                                metrics: base_m,
+                                grapheme_ends: Vec::new(),
+                            },
+                            is_hidden_marker: true,
+                            link_url: None,
+                        });
+                        if lead_ws >= slice.len() {
+                            after_line_break = false;
+                            continue;
+                        }
+                        tok.range.start = ws_end;
+                        rel_s = rel_s.saturating_add(lead_ws);
+                        slice = raw_text.get(rel_s..rel_e).unwrap_or("");
+                    }
+                }
+                if !is_marker {
+                    after_line_break = false;
+                }
+
                 let role = if is_code || is_kbd {
                     FontRole::Monospace
                 } else {
@@ -519,7 +589,7 @@ pub(crate) fn layout_inline_line(ctx: &mut LayoutCtx<'_>, spec: InlineLineSpec) 
         }
     }
 
-    if emitted_any_row && cur_spans.is_empty() && sub_start >= doc_range.end {
+    if emitted_any_row && !after_line_break && cur_spans.is_empty() && sub_start >= doc_range.end {
         return y;
     }
 

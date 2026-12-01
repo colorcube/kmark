@@ -36,13 +36,20 @@ fn measure_inline_cell_widths(
         return (0.0, 0.0);
     }
     let tokens = parse_inline_tokens(0, txt);
-    let mut total = 0.0f32;
+    let mut max_line_total = 0.0f32;
+    let mut cur_line_total = 0.0f32;
     let mut max_run = 0.0f32;
     let mut cur_run = 0.0f32;
     for tok in tokens {
         let slice = txt.get(tok.range.clone()).unwrap_or("");
         match tok.kind {
             InlineTokenKind::SyntaxMarker if !reveal_raw => {}
+            InlineTokenKind::LineBreak if !reveal_raw => {
+                max_run = max_run.max(cur_run);
+                max_line_total = max_line_total.max(cur_line_total);
+                cur_run = 0.0;
+                cur_line_total = 0.0;
+            }
             InlineTokenKind::Image {
                 ref alt,
                 ref src,
@@ -91,12 +98,15 @@ fn measure_inline_cell_widths(
                     );
                     m.total_width + 16.0
                 };
-                total += img_w;
+                cur_line_total += img_w;
                 cur_run += img_w;
                 max_run = max_run.max(cur_run);
             }
             _ => {
-                let is_marker = matches!(tok.kind, InlineTokenKind::SyntaxMarker);
+                let is_marker = matches!(
+                    tok.kind,
+                    InlineTokenKind::SyntaxMarker | InlineTokenKind::LineBreak
+                );
                 let is_code = tok.style.contains(StyleFlags::CODE);
                 let is_kbd = tok.style.contains(StyleFlags::KBD);
                 let role = if is_code || is_kbd {
@@ -117,11 +127,11 @@ fn measure_inline_cell_widths(
                 if (is_kbd || is_code) && !is_marker {
                     let pill_extra = if is_kbd { 15.0 } else { 11.0 };
                     let pill_w = m.total_width + pill_extra;
-                    total += pill_w;
+                    cur_line_total += pill_w;
                     cur_run += pill_w;
                     max_run = max_run.max(cur_run);
                 } else {
-                    total += m.total_width;
+                    cur_line_total += m.total_width;
                     if !slice.chars().any(char::is_whitespace) {
                         cur_run += m.total_width;
                         max_run = max_run.max(cur_run);
@@ -156,7 +166,8 @@ fn measure_inline_cell_widths(
         }
     }
     max_run = max_run.max(cur_run);
-    (max_run, total)
+    max_line_total = max_line_total.max(cur_line_total);
+    (max_run, max_line_total)
 }
 
 fn shift_draw_cmds_in_bands(cmds: &mut [DrawCmd], bands: &[(f32, f32, f32)]) {

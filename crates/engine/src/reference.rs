@@ -60,7 +60,8 @@ KMark unterstützt sowohl **ATX-Überschriften** (`#` bis `######`) als auch zwe
 ## 3. Absätze, Zeilenumbrüche & Trennlinien
 
 - **Absatzwechsel**: Im **Formatierten Modus** startet <kbd>Enter</kbd> direkt einen neuen Absatz mit sichtbarem Absatzabstand (im Markdown-Quelltext durch eine Leerzeile getrennt).
-- **Zeilenumbruch im selben Absatz**: <kbd>Shift+Enter</kbd> erzeugt einen einfachen Zeilenumbruch (`  \n`) ohne Absatzabstand; in Listen und Zitaten setzt <kbd>Enter</kbd> das Präfix automatisch fort.
+- **Weiche vs. harte Zeilenumbrüche**: Fertig bei 72/80 Zeichen umgebrochene Absätze fließen im **Formatierten Modus** gemäß CommonMark nahtlos zusammen. Echte Zeilenumbrüche im selben Absatz entstehen durch <kbd>Shift+Enter</kbd> (`  \n`), Backslash am Zeilenende (`\\\n`) oder `<br>` (auch in Tabellenzellen).
+- **Markdown neu formatieren (<kbd>Ctrl+Shift+F</kbd>)**: `Format -> Markdown neu formatieren` fügt fertig umgebrochene Absätze wieder zu sauberem Fließtext zusammen und ersetzt `<br>` in normalen Absätzen durch saubere Markdown-Zeilenumbrüche (`  \n`), während `<br>` in GFM-Tabellenzellen erhalten bleibt.
 - **Horizontale Trennlinie**: Drei oder mehr Bindestriche `---`, Sternchen `***` oder Unterstriche `___` allein auf einer Zeile erzeugen eine horizontale Linie (`Format -> Trennlinie`).
 
 ---
@@ -246,7 +247,8 @@ KMark supports both **ATX headings** (`#` through `######`) and two-line **Setex
 ## 3. Paragraphs, Line Breaks & Horizontal Rules
 
 - **Paragraphs**: In **Formatted (WYSIWYG)** mode, pressing <kbd>Enter</kbd> starts a new paragraph with visible paragraph spacing (separated by a blank line in Markdown).
-- **Line Breaks**: Press <kbd>Shift+Enter</kbd> to insert a line break (`  \n`) within the same paragraph without extra spacing.
+- **Soft vs. Hard Line Breaks**: Pre-wrapped 72/80-column paragraphs flow seamlessly together in **Formatted (WYSIWYG)** mode per CommonMark. Explicit line breaks within the same paragraph are created via <kbd>Shift+Enter</kbd> (`  \n`), a trailing backslash (`\\\n`), or `<br>` (including inside GFM table cells).
+- **Format Markdown Document (<kbd>Ctrl+Shift+F</kbd>)**: `Format -> Format Markdown Document` reflows soft-wrapped paragraphs back into clean continuous prose and replaces `<br>` inside paragraphs with clean Markdown hard breaks (`  \n`), while preserving `<br>` inside GFM table cells.
 - **Smart Continuation**: Pressing <kbd>Enter</kbd> inside bullet lists, numbered lists, task lists, or blockquotes continues the structure automatically; pressing <kbd>Enter</kbd> again on an empty list item exits the list cleanly.
 - **Horizontal Rules**: Place `---`, `***`, or `___` alone on a line (`Format -> Horizontal Rule`).
 

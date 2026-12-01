@@ -44,6 +44,10 @@ pub enum InlineTokenKind {
     /// Markdown delimiter (`**`, `*`, `~~`, `==`, `` ` ``, `[`, `](...)`, `<kbd>`, `</kbd>`).
     /// Hidden (`0 px`) in WYSIWYG mode, visible as muted syntax on raw/live/source lines.
     SyntaxMarker,
+    /// Explicit HTML line break (`<br>`, `<br/>`, `<br />`, case-insensitive).
+    /// Rendered as an immediate visual line break (with `0 px` hidden tag) in WYSIWYG mode,
+    /// and revealed as muted raw syntax on the active line in Live Preview / Source.
+    LineBreak,
     /// Link label text carrying its target URL for Ctrl+Click navigation.
     LinkText { url: String },
     /// Inline image `![alt](src "caption"){width=50%}` — rendered as image + caption in WYSIWYG.
@@ -272,6 +276,22 @@ fn parse_inline_recursive(
             out.push(InlineToken {
                 range: base.saturating_add(inner_end)..base.saturating_add(close_end),
                 kind: InlineTokenKind::SyntaxMarker,
+                style: inherited.union(StyleFlags::MUTED),
+            });
+            pos = close_end;
+            plain_start = pos;
+            continue;
+        }
+
+        // 5a. Explicit HTML line break `<br>`, `<br/>`, `<br />` (case-insensitive)
+        if b == b'<'
+            && let Some(tag_len) = parse_html_br_tag(text, pos)
+        {
+            flush_plain(plain_start, pos, out);
+            let close_end = pos.saturating_add(tag_len);
+            out.push(InlineToken {
+                range: base.saturating_add(pos)..base.saturating_add(close_end),
+                kind: InlineTokenKind::LineBreak,
                 style: inherited.union(StyleFlags::MUTED),
             });
             pos = close_end;
@@ -1190,4 +1210,55 @@ fn is_valid_email(candidate: &str) -> bool {
     label_count >= 2
         && last_label.chars().count() >= 2
         && last_label.chars().all(char::is_alphabetic)
+}
+
+/// Recognizes an explicit HTML line break tag (`<br>`, `<br/>`, `<br />`, ASCII case-insensitive)
+/// starting at byte `pos` of `text`, returning its byte length when matched.
+#[must_use]
+pub fn parse_html_br_tag(text: &str, pos: usize) -> Option<usize> {
+    let rest = text.get(pos..)?;
+    if rest.len() < 4 || !rest.get(..3).is_some_and(|h| h.eq_ignore_ascii_case("<br")) {
+        return None;
+    }
+    let bytes = rest.as_bytes();
+    let mut i = 3usize;
+    while i < bytes.len() && matches!(bytes[i], b' ' | b'\t') {
+        i = i.saturating_add(1);
+    }
+    if i < bytes.len() && bytes[i] == b'/' {
+        i = i.saturating_add(1);
+        while i < bytes.len() && matches!(bytes[i], b' ' | b'\t') {
+            i = i.saturating_add(1);
+        }
+    }
+    if i < bytes.len() && bytes[i] == b'>' {
+        Some(i.saturating_add(1))
+    } else {
+        None
+    }
+}
+
+/// Returns the byte length of a CommonMark hard line break suffix on a **non-final** line of a
+/// paragraph or list item:
+/// - `Some(1)` if `raw_line` ends with an unescaped `'\\'` (`"Zeile\\"` -> `1`, whereas `"Zeile\\\\"` -> `None`).
+/// - `Some(n)` (`n >= 2`) if `raw_line` ends with two or more ASCII spaces (`"Zeile  "` -> `2`).
+/// - `None` for normal CommonMark soft line breaks.
+#[must_use]
+pub fn hard_break_suffix_len(raw_line: &str) -> Option<usize> {
+    let trailing_backslashes = raw_line
+        .as_bytes()
+        .iter()
+        .rev()
+        .take_while(|&&b| b == b'\\')
+        .count();
+    if trailing_backslashes % 2 == 1 {
+        return Some(1);
+    }
+    let trimmed = raw_line.trim_end_matches(' ');
+    let trailing_spaces = raw_line.len().saturating_sub(trimmed.len());
+    if trailing_spaces >= 2 {
+        Some(trailing_spaces)
+    } else {
+        None
+    }
 }

@@ -612,10 +612,12 @@ pub fn handle_tab(
     }
 }
 
-/// Horizontal caret step (`Left` / `Right`), skipping hidden `SyntaxMarker` runs in `ViewMode::Wysiwyg`.
+/// Horizontal caret step (`Left` / `Right`), skipping hidden `SyntaxMarker`, `<br>` `LineBreak`,
+/// and paragraph hard-break markers (`"  \n"` / `"\\\n"`) in `ViewMode::Wysiwyg`.
 #[must_use]
 pub fn step_horizontal(
     rope: &Rope,
+    blocks: &[Block],
     pos: usize,
     forward: bool,
     by_word: bool,
@@ -635,7 +637,7 @@ pub fn step_horizontal(
         rope.prev_grapheme_offset(pos)
     };
 
-    if matches!(view_mode, ViewMode::Wysiwyg) && next != pos {
+    if matches!(view_mode, ViewMode::Wysiwyg) && next != pos && !is_in_code_fence(blocks, next) {
         let sep_lc = rope.byte_to_line_col(next);
         if is_hidden_wysiwyg_separator_line(rope, sep_lc.line) {
             next = if forward {
@@ -645,6 +647,13 @@ pub fn step_horizontal(
             };
         }
 
+        if let Some((hb_start, hb_end)) = hidden_paragraph_hard_break_around(rope, blocks, next)
+            && next > hb_start
+            && next < hb_end
+        {
+            next = if forward { hb_end } else { hb_start };
+        }
+
         let lc = rope.byte_to_line_col(next);
         let line_range = rope.line_byte_range(lc.line);
         let line_text = rope.slice_to_string(line_range.clone());
@@ -652,8 +661,10 @@ pub fn step_horizontal(
 
         for _ in 0..8 {
             let jumped = tokens.iter().find_map(|tok| {
-                if tok.kind == InlineTokenKind::SyntaxMarker
-                    && next > tok.range.start
+                if matches!(
+                    tok.kind,
+                    InlineTokenKind::SyntaxMarker | InlineTokenKind::LineBreak
+                ) && next > tok.range.start
                     && next < tok.range.end
                 {
                     Some(if forward {
@@ -676,6 +687,37 @@ pub fn step_horizontal(
     next
 }
 
+fn hidden_paragraph_hard_break_around(
+    rope: &Rope,
+    blocks: &[Block],
+    offset: usize,
+) -> Option<(usize, usize)> {
+    let lc = rope.byte_to_line_col(offset);
+    for blk in blocks {
+        if !blk.line_range.contains(&lc.line) {
+            continue;
+        }
+        if let BlockKind::Paragraph { ref lines } = blk.kind {
+            let last = lines.len().saturating_sub(1);
+            for i in 0..last {
+                let (_, ref r) = lines[i];
+                let next_line_start = lines[i.saturating_add(1)].1.start;
+                if offset >= r.start && offset <= next_line_start {
+                    let raw = rope.slice_to_string(r.clone());
+                    if let Some(suffix_len) = kmark_syntax::hard_break_suffix_len(&raw) {
+                        let hb_start = r.end.saturating_sub(suffix_len);
+                        if offset > hb_start && offset < next_line_start {
+                            return Some((hb_start, next_line_start));
+                        }
+                    }
+                }
+            }
+        }
+        break;
+    }
+    None
+}
+
 fn is_line_blank(rope: &Rope, line_idx: usize) -> bool {
     rope.slice_to_string(rope.line_byte_range(line_idx))
         .bytes()
@@ -693,6 +735,7 @@ fn is_hidden_wysiwyg_separator_line(rope: &Rope, line_idx: usize) -> bool {
 #[must_use]
 pub fn handle_delete_key(
     rope: &Rope,
+    blocks: &[Block],
     selection: Selection,
     forward: bool,
     by_word: bool,
@@ -730,7 +773,7 @@ pub fn handle_delete_key(
         }
     }
 
-    let other = step_horizontal(rope, caret, forward, by_word, view_mode);
+    let other = step_horizontal(rope, blocks, caret, forward, by_word, view_mode);
     let del_range = caret.min(other)..caret.max(other);
     if del_range.is_empty() {
         return None;

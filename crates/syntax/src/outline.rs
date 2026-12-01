@@ -146,6 +146,11 @@ pub fn strip_inline_syntax(raw: &str) -> String {
                 }
             }
             InlineTokenKind::Image { alt, .. } => out.push_str(&alt),
+            InlineTokenKind::LineBreak => {
+                if !out.is_empty() && !out.ends_with(' ') {
+                    out.push(' ');
+                }
+            }
             InlineTokenKind::SyntaxMarker => {}
         }
     }

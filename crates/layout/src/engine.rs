@@ -13,7 +13,7 @@ use crate::context::{
     MIN_VIEWPORT_W, OVERSCAN_EXTRA_PX, OVERSCAN_VIEWPORT_FRAC, ViewportRequest,
 };
 use crate::hit_test::{CalloutBadgeHitBox, CheckboxHitBox, CodeLangHitBox};
-use crate::inline_layout::{layout_inline_line, layout_plain_code_line};
+use crate::inline_layout::{layout_inline_line, layout_inline_text, layout_plain_code_line};
 use crate::line_wrap::{LineWrapCache, wrap_row_starts};
 use crate::measurer::{FontRole, MeasuredRun, TextMeasurer};
 use crate::table_layout::layout_table_2d;
@@ -255,6 +255,7 @@ pub struct ViewportFrame {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 struct HeightCacheConfigKey {
+    view_mode_tag: u8,
     prose_w_tenths: u32,
     default_line_h_tenths: u32,
     base_font_tenths: u32,
@@ -266,12 +267,19 @@ struct HeightCacheConfigKey {
 
 impl HeightCacheConfigKey {
     fn from_layout(prose_w: f32, default_line_h: f32, config: &LayoutConfig) -> Self {
+        let mode_tag = match config.view_mode {
+            ViewMode::Wysiwyg => 0,
+            ViewMode::LivePreview => 1,
+            ViewMode::Source => 2,
+            ViewMode::PlainText => 3,
+        };
         let marks_tag = match config.heading_marks {
             HeadingMarkStyle::SlantedBars => 0,
             HeadingMarkStyle::HashSymbol => 1,
             HeadingMarkStyle::None => 2,
         };
         Self {
+            view_mode_tag: mode_tag,
             prose_w_tenths: (prose_w.max(1.0) * 10.0).round() as u32,
             default_line_h_tenths: (default_line_h.max(1.0) * 10.0).round() as u32,
             base_font_tenths: (config.base_font_px.max(1.0) * 10.0).round() as u32,
@@ -479,6 +487,7 @@ impl BlockHeightCache {
         block_idx: usize,
         rope: &Rope,
         block: &Block,
+        view_mode: ViewMode,
         prose_w: f32,
         base_font_px: f32,
         default_line_h: f32,
@@ -503,6 +512,7 @@ impl BlockHeightCache {
                 let est = estimate_block_height(
                     block,
                     rope.line_count(),
+                    view_mode,
                     prose_w,
                     base_font_px,
                     default_line_h,
@@ -520,6 +530,7 @@ impl BlockHeightCache {
                 let est = estimate_block_height(
                     block,
                     rope.line_count(),
+                    view_mode,
                     prose_w,
                     base_font_px,
                     default_line_h,
@@ -692,6 +703,7 @@ pub fn build_viewport_frame_cached(
                 block_idx,
                 req.rope,
                 block,
+                req.config.view_mode,
                 prose_w,
                 req.config.base_font_px,
                 default_line_h,
@@ -701,6 +713,7 @@ pub fn build_viewport_frame_cached(
             estimate_block_height(
                 block,
                 total_doc_lines,
+                req.config.view_mode,
                 prose_w,
                 req.config.base_font_px,
                 default_line_h,
@@ -959,6 +972,7 @@ fn blank_lines_exact_height(block: &Block, total_doc_lines: usize, line_h: f32) 
 fn estimate_block_height(
     block: &Block,
     total_doc_lines: usize,
+    view_mode: ViewMode,
     prose_w: f32,
     base_font_px: f32,
     line_h: f32,
@@ -989,11 +1003,20 @@ fn estimate_block_height(
             wrapped * h_line + pad
         }
         BlockKind::Paragraph { ref lines } => {
-            let mut visual_lines = 0.0f32;
-            for (_, r) in lines {
-                visual_lines +=
-                    estimate_wrapped_visual_lines(r.len(), prose_w, avg_char_px, word_wrap);
-            }
+            let visual_lines = if view_mode == ViewMode::Wysiwyg {
+                estimate_wrapped_visual_lines(
+                    block.byte_range.len(),
+                    prose_w,
+                    avg_char_px,
+                    word_wrap,
+                )
+            } else {
+                let mut sum = 0.0f32;
+                for (_, r) in lines {
+                    sum += estimate_wrapped_visual_lines(r.len(), prose_w, avg_char_px, word_wrap);
+                }
+                sum
+            };
             visual_lines.max(1.0) * line_h + paragraph_gap_px(line_h)
         }
         BlockKind::ListItem {
@@ -1036,6 +1059,107 @@ fn estimate_block_height(
         }
         BlockKind::Table(ref t) => (1.0 + t.body_rows.len() as f32) * (line_h + 12.0) + 16.0,
     }
+}
+
+/// Lays out a [`BlockKind::Paragraph`] in `ViewMode::Wysiwyg` by flowing CommonMark soft line
+/// breaks (`\n` without trailing `"  "` or unescaped `'\\'`) together into continuous prose while
+/// preserving explicit hard line breaks (`"  \n"`, `"\\\n"`, and inline `<br>`) and 100% exact
+/// [`Rope`] byte offsets across every [`VisualRow`] and [`PositionedGlyphSpan`].
+fn layout_wysiwyg_paragraph(
+    ctx: &mut LayoutCtx<'_>,
+    lines: &[(usize, Range<usize>)],
+    mut y: f32,
+    content_x: f32,
+    prose_w: f32,
+    base_font_px: f32,
+    text_fg: Rgba,
+) -> f32 {
+    let last_line_pos = lines.len().saturating_sub(1);
+    let mut seg_start = 0usize;
+
+    while seg_start < lines.len() {
+        let mut seg_end = seg_start;
+        let mut hard_suffix_len: Option<usize> = None;
+
+        while seg_end < last_line_pos {
+            let line_raw = ctx.rope.slice_to_string(lines[seg_end].1.clone());
+            if let Some(suffix_len) = kmark_syntax::hard_break_suffix_len(&line_raw) {
+                hard_suffix_len = Some(suffix_len);
+                break;
+            }
+            seg_end = seg_end.saturating_add(1);
+        }
+
+        let first_line_idx = lines[seg_start].0;
+        let seg_byte_start = lines[seg_start].1.start;
+        let full_end_byte = lines[seg_end].1.end;
+        let content_end_byte = full_end_byte
+            .saturating_sub(hard_suffix_len.unwrap_or(0))
+            .max(seg_byte_start);
+
+        let raw_seg = ctx.rope.slice_to_string(seg_byte_start..content_end_byte);
+        let flow_seg: std::borrow::Cow<'_, str> = if seg_start == seg_end {
+            std::borrow::Cow::Borrowed(&raw_seg)
+        } else {
+            // `\n` (0x0A), `\r` (0x0D), and `' '` (0x20) are all 1-byte ASCII, preserving exact
+            // 1:1 byte offsets with `ctx.rope` across the entire flowing paragraph segment!
+            std::borrow::Cow::Owned(
+                raw_seg
+                    .chars()
+                    .map(|c| if c == '\n' || c == '\r' { ' ' } else { c })
+                    .collect(),
+            )
+        };
+
+        let rows_before = ctx.visual_rows.len();
+        y = layout_inline_text(
+            ctx,
+            InlineLineSpec {
+                line_idx: first_line_idx,
+                doc_range: seg_byte_start..content_end_byte,
+                y,
+                start_x: content_x,
+                max_w: prose_w,
+                font_px: base_font_px,
+                base_bold: false,
+                reveal_raw: false,
+                base_color: text_fg,
+            },
+            &flow_seg,
+        );
+
+        // Hide the trailing `"  "` or `"\\"` hard-break marker (`0 px`) on the segment's final row
+        // while keeping `full_end_byte` covered for exact caret resolution!
+        if full_end_byte > content_end_byte
+            && ctx.visual_rows.len() > rows_before
+            && let Some(last_row) = ctx.visual_rows.last_mut()
+        {
+            let metrics = ctx
+                .measurer
+                .font_metrics(FontRole::SansBody, base_font_px, false, false);
+            let end_x = last_row
+                .spans
+                .last()
+                .map_or(last_row.default_x, |s| s.x + s.width);
+            last_row.doc_range.end = full_end_byte;
+            last_row.spans.push(PositionedGlyphSpan {
+                doc_range: content_end_byte..full_end_byte,
+                x: end_x,
+                width: 0.0,
+                measured: MeasuredRun {
+                    total_width: 0.0,
+                    metrics,
+                    grapheme_ends: Vec::new(),
+                },
+                is_hidden_marker: true,
+                link_url: None,
+            });
+        }
+
+        seg_start = seg_end.saturating_add(1);
+    }
+
+    y
 }
 
 fn layout_single_block(
@@ -1260,22 +1384,35 @@ fn layout_single_block(
         }
         BlockKind::Paragraph { ref lines } => {
             let text_fg = ctx.config.palette.text_fg;
-            for &(l_idx, ref l_range) in lines {
-                let raw_here = ctx.config.view_mode == ViewMode::LivePreview && l_idx == caret_line;
-                y = layout_inline_line(
+            if ctx.config.view_mode == ViewMode::Wysiwyg {
+                y = layout_wysiwyg_paragraph(
                     ctx,
-                    InlineLineSpec {
-                        line_idx: l_idx,
-                        doc_range: l_range.clone(),
-                        y,
-                        start_x: content_x,
-                        max_w: prose_w,
-                        font_px: base_font_px,
-                        base_bold: false,
-                        reveal_raw: raw_here,
-                        base_color: text_fg,
-                    },
+                    lines,
+                    y,
+                    content_x,
+                    prose_w,
+                    base_font_px,
+                    text_fg,
                 );
+            } else {
+                for &(l_idx, ref l_range) in lines {
+                    let raw_here =
+                        ctx.config.view_mode == ViewMode::LivePreview && l_idx == caret_line;
+                    y = layout_inline_line(
+                        ctx,
+                        InlineLineSpec {
+                            line_idx: l_idx,
+                            doc_range: l_range.clone(),
+                            y,
+                            start_x: content_x,
+                            max_w: prose_w,
+                            font_px: base_font_px,
+                            base_bold: false,
+                            reveal_raw: raw_here,
+                            base_color: text_fg,
+                        },
+                    );
+                }
             }
             y + paragraph_gap_px(default_line_h)
         }
