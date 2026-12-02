@@ -5,6 +5,13 @@ All notable changes to **KMark** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.2] - 2026-12-02
+
+### Added
+- **Folio & Rag Appearance Presets & Tinted Blockquotes (`#348`)**:
+  - Adapted three tactile editorial presets from the Obsidian theme *Folio and Rag* (MIT, Grant Floyd): **Folio & Rag — Cotton (Light)** (`#FAF6EE`), **Folio & Rag — Vellum (Warm)** (`#F5EDE0`), and **Folio & Rag — Espresso (Dark)** (`#1E1B17`) with terracotta ink accents, literary serif typography (`17 px`, line spacing `1.68`, `700 px` column), and clean headings without margin bars.
+  - Added optional **Quote fill** (`ThemePalette::quote_bg` / `AppearanceColors::quoteBg`) rendering warm rounded cards with accent sidebars behind blockquotes in both the editor viewport and the live *Settings* preview (customizable and right-click resettable in *Settings -> Colors*).
+
 ## [0.2.1] - 2026-12-01
 
 ### Added
