@@ -61,7 +61,7 @@ private:
 
     /* Colors */
     QCheckBox* m_chkSysColors = nullptr;
-    std::array<QPushButton*, 12> m_colorBtns{};
+    std::array<QPushButton*, 13> m_colorBtns{};
 
     /* Editor & View */
     QComboBox* m_defaultModeCombo = nullptr;

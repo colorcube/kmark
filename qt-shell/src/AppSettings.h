@@ -22,11 +22,12 @@ struct AppearanceColors {
     QColor quoteBar{189, 195, 199};
     QColor highlightBg{255, 235, 110, 175};
     QColor tableHeaderBg{239, 241, 244};
-    /* Optional text colors; an invalid QColor means "use the body text color". */
+    /* Optional colors; an invalid QColor means "use body text color" (or "transparent" for quoteBg). */
     QColor h1Fg;
     QColor h2Fg;
     QColor h3Fg;
     QColor inlineCodeFg;
+    QColor quoteBg;
 
     bool operator==(const AppearanceColors& other) const = default;
 

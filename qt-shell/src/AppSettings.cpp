@@ -66,6 +66,7 @@ void readOptionalColors(const QSettings& qs, AppearanceColors& c) {
     c.h2Fg = colorFromHexArgb(qs.value(QStringLiteral("h2Fg")).toString(), QColor());
     c.h3Fg = colorFromHexArgb(qs.value(QStringLiteral("h3Fg")).toString(), QColor());
     c.inlineCodeFg = colorFromHexArgb(qs.value(QStringLiteral("inlineCodeFg")).toString(), QColor());
+    c.quoteBg = colorFromHexArgb(qs.value(QStringLiteral("quoteBg")).toString(), QColor());
 }
 
 void writeOptionalColors(QSettings& qs, const AppearanceColors& c) {
@@ -73,6 +74,7 @@ void writeOptionalColors(QSettings& qs, const AppearanceColors& c) {
     qs.setValue(QStringLiteral("h2Fg"), optionalColorToHex(c.h2Fg));
     qs.setValue(QStringLiteral("h3Fg"), optionalColorToHex(c.h3Fg));
     qs.setValue(QStringLiteral("inlineCodeFg"), optionalColorToHex(c.inlineCodeFg));
+    qs.setValue(QStringLiteral("quoteBg"), optionalColorToHex(c.quoteBg));
 }
 
 } // namespace
@@ -103,7 +105,8 @@ KMarkPalette AppearanceColors::toFfiPalette() const {
     pal.inline_code_bg = toFfiColor(blendColor(codeBg, textFg, isDark ? 0.06 : 0.045));
 
     pal.quote_bar = toFfiColor(quoteBar);
-    pal.quote_fg = toFfiColor(blendColor(canvasBg, textFg, 0.74));
+    pal.quote_fg = toFfiColor(blendColor(canvasBg, textFg, quoteBg.isValid() ? 0.88 : 0.74));
+    pal.quote_bg = optionalFfiColor(quoteBg);
     pal.rule_line = toFfiColor(blendColor(canvasBg, textFg, isDark ? 0.18 : 0.14));
 
     QColor hl = highlightBg;
@@ -390,6 +393,91 @@ const QList<AppearancePreset>& builtinPresets() {
             presets.append(p);
         }
 
+        /* 9./10./11. Folio & Rag (Cotton / Vellum / Espresso).
+         * Adapted from the Obsidian theme "Folio and Rag" by Grant Floyd
+         * (MIT License, https://github.com/MisterG3079/Folio-Rag-Obsidian-Theme). */
+        const QString folioSerif = pickInstalledFamily(
+            {"Newsreader", "Literata", "Lora", "Iowan Old Style", "Palatino Linotype",
+             "URW Palladio L", "P052", "Noto Serif", "Liberation Serif", "Georgia", "DejaVu Serif"},
+            QFontDatabase::GeneralFont
+        );
+        const QString folioMono = pickInstalledFamily(
+            {"JetBrains Mono", "JetBrainsMono Nerd Font", "SF Mono", "Hack",
+             "IBM Plex Mono", "Noto Sans Mono", "DejaVu Sans Mono"},
+            QFontDatabase::FixedFont
+        );
+        auto folioBase = [&]() {
+            AppearancePreset p;
+            p.isBuiltin = true;
+            p.useSystemSans = false;
+            p.sansFamily = folioSerif;
+            p.useSystemMono = false;
+            p.monoFamily = folioMono;
+            p.baseFontPx = 17.0f;
+            p.lineSpacing = 1.68f;
+            p.maxProseWidth = 700.0f;
+            p.headingMarks = KMARK_MARKS_NONE;
+            p.useSystemColors = false;
+            return p;
+        };
+        {
+            AppearancePreset p = folioBase();
+            p.id = QStringLiteral("builtin:folio-cotton");
+            p.nameEn = QStringLiteral("Folio & Rag — Cotton (Light)");
+            p.nameDe = QStringLiteral("Folio & Rag — Cotton (Hell)");
+            p.descEn = QStringLiteral("Warm Cotton paper (#FAF6EE), deep espresso ink, terracotta accents, editorial serif & tinted blockquotes. After Folio & Rag.");
+            p.descDe = QStringLiteral("Warmes Baumwollpapier (#FAF6EE), Espresso-Tinte, Terrakotta-Akzent, Buch-Serifen & hinterlegte Zitate. Nach Folio & Rag.");
+            p.colors.canvasBg = QColor(0xFA, 0xF6, 0xEE);
+            p.colors.textFg = QColor(0x2C, 0x25, 0x1D);
+            p.colors.accent = QColor(0xB8, 0x5A, 0x3A);
+            p.colors.linkFg = QColor(0xB8, 0x5A, 0x3A);
+            p.colors.codeBg = QColor(0xF1, 0xE9, 0xDA);
+            p.colors.quoteBar = QColor(0xB8, 0x5A, 0x3A);
+            p.colors.quoteBg = QColor(0xEA, 0xE2, 0xD3, 145);
+            p.colors.highlightBg = QColor(0xD4, 0xA1, 0x4A, 72);
+            p.colors.tableHeaderBg = QColor(0xEF, 0xE7, 0xD8);
+            p.colors.inlineCodeFg = QColor(0x3B, 0x32, 0x28);
+            presets.append(p);
+        }
+        {
+            AppearancePreset p = folioBase();
+            p.id = QStringLiteral("builtin:folio-vellum");
+            p.nameEn = QStringLiteral("Folio & Rag — Vellum (Warm)");
+            p.nameDe = QStringLiteral("Folio & Rag — Vellum (Warm)");
+            p.descEn = QStringLiteral("Sunlit Vellum parchment (#F5EDE0), espresso ink, terracotta accents, editorial serif & tinted blockquotes. After Folio & Rag.");
+            p.descDe = QStringLiteral("Sonnenwarmes Pergamentpapier (#F5EDE0), Espresso-Tinte, Terrakotta-Akzent, Buch-Serifen & hinterlegte Zitate. Nach Folio & Rag.");
+            p.colors.canvasBg = QColor(0xF5, 0xED, 0xE0);
+            p.colors.textFg = QColor(0x2C, 0x25, 0x1D);
+            p.colors.accent = QColor(0xB8, 0x5A, 0x3A);
+            p.colors.linkFg = QColor(0xB8, 0x5A, 0x3A);
+            p.colors.codeBg = QColor(0xE8, 0xDE, 0xC9);
+            p.colors.quoteBar = QColor(0xB8, 0x5A, 0x3A);
+            p.colors.quoteBg = QColor(0xE1, 0xD4, 0xBF, 145);
+            p.colors.highlightBg = QColor(0xD4, 0xA1, 0x4A, 76);
+            p.colors.tableHeaderBg = QColor(0xE6, 0xDA, 0xC5);
+            p.colors.inlineCodeFg = QColor(0x3B, 0x32, 0x28);
+            presets.append(p);
+        }
+        {
+            AppearancePreset p = folioBase();
+            p.id = QStringLiteral("builtin:folio-espresso");
+            p.nameEn = QStringLiteral("Folio & Rag — Espresso (Dark)");
+            p.nameDe = QStringLiteral("Folio & Rag — Espresso (Dunkel)");
+            p.descEn = QStringLiteral("Warm Espresso study canvas (#1E1B17), cream ink, soft terracotta accents, editorial serif & tinted blockquotes. After Folio & Rag.");
+            p.descDe = QStringLiteral("Dunkler Espresso-Hintergrund (#1E1B17), cremefarbene Tinte, sanftes Terrakotta, Buch-Serifen & hinterlegte Zitate. Nach Folio & Rag.");
+            p.colors.canvasBg = QColor(0x1E, 0x1B, 0x17);
+            p.colors.textFg = QColor(0xEB, 0xE2, 0xD3);
+            p.colors.accent = QColor(0xD9, 0x7B, 0x59);
+            p.colors.linkFg = QColor(0xD9, 0x7B, 0x59);
+            p.colors.codeBg = QColor(0x26, 0x22, 0x1D);
+            p.colors.quoteBar = QColor(0xD9, 0x7B, 0x59);
+            p.colors.quoteBg = QColor(0x2B, 0x26, 0x20, 200);
+            p.colors.highlightBg = QColor(0xD4, 0xA1, 0x4A, 68);
+            p.colors.tableHeaderBg = QColor(0x26, 0x21, 0x1B);
+            p.colors.inlineCodeFg = QColor(0xDF, 0xD5, 0xC5);
+            presets.append(p);
+        }
+
         return presets;
     }();
     return list;
@@ -672,7 +760,7 @@ QFont AppSettings::effectiveSansFont() const {
         return sys;
     }
     QFont custom(sansFamily.trimmed());
-    custom.setStyleHint(QFont::SansSerif);
+    custom.setStyleHint(QFont::AnyStyle);
     return custom;
 }
 

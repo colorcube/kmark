@@ -178,17 +178,25 @@ protected:
         y += bFm.height() * m_settings->lineSpacing + 4.0;
 
         /* 3. Blockquote + Code block strip */
+        const qreal quoteBoxW = std::max(140.0, card.width() - leftX - 16.0);
+        const qreal quoteBoxH = bFm.height() + (pal.quote_bg.a > 0 ? 8.0 : 2.0);
+        if (pal.quote_bg.a > 0) {
+            p.setPen(Qt::NoPen);
+            p.setBrush(toQColor(pal.quote_bg));
+            p.drawRoundedRect(QRectF(leftX, y, quoteBoxW, quoteBoxH), 5.0, 5.0);
+        }
         p.setPen(Qt::NoPen);
         p.setBrush(quoteBar);
-        p.drawRoundedRect(QRectF(leftX, y, 3.5, bFm.height() + 2.0), 1.5, 1.5);
+        p.drawRoundedRect(QRectF(leftX, y, 3.5, quoteBoxH), 1.5, 1.5);
         p.setFont(bodyFont);
         p.setPen(quoteFg);
+        const qreal quoteTextY = y + (pal.quote_bg.a > 0 ? 4.0 : 0.0) + bFm.ascent();
         p.drawText(
-            QPointF(leftX + 11.0, y + bFm.ascent()),
+            QPointF(leftX + 11.0, quoteTextY),
             trBi(m_lang, "Calm, focused writing in KDE Plasma.", "Ruhiges, konzentriertes Schreiben in KDE.")
         );
 
-        y += bFm.height() * m_settings->lineSpacing + 4.0;
+        y += quoteBoxH + (bFm.height() * (m_settings->lineSpacing - 1.0f)) + 4.0;
         const QRectF codeBox(leftX, y, std::max(140.0, card.width() - leftX - 16.0), mFm.height() + 10.0);
         p.setPen(QPen(border, 0.8));
         p.setBrush(codeBg);
@@ -383,7 +391,7 @@ SettingsDialog::SettingsDialog(const AppSettings& current, UiLang lang, QWidget*
     );
     colorVBox->addWidget(m_chkSysColors);
 
-    const std::array<QString, 12> colorLabels = {{
+    const std::array<QString, 13> colorLabels = {{
         T("Background:", "Hintergrund:"),
         T("Body text:", "Textfarbe:"),
         T("Accent:", "Akzent:"),
@@ -396,12 +404,13 @@ SettingsDialog::SettingsDialog(const AppSettings& current, UiLang lang, QWidget*
         T("Heading 2:", "Überschrift 2:"),
         T("Heading 3:", "Überschrift 3:"),
         T("Inline code:", "Inline-Code:"),
+        T("Quote fill:", "Zitat-Hintergrund:"),
     }};
 
     auto* colorGrid = new QGridLayout();
     colorGrid->setHorizontalSpacing(10);
     colorGrid->setVerticalSpacing(6);
-    for (int i = 0; i < 12; ++i) {
+    for (int i = 0; i < 13; ++i) {
         const int row = i / 2;
         const int col = (i % 2) * 2;
         auto* lbl = new QLabel(colorLabels[static_cast<size_t>(i)], colorGroup);
@@ -409,15 +418,20 @@ SettingsDialog::SettingsDialog(const AppSettings& current, UiLang lang, QWidget*
         btn->setMinimumWidth(118);
         connect(btn, &QPushButton::clicked, this, [this, i]() { pickColorSlot(i); });
         if (i >= 8) {
-            /* Optional text colors: right-click resets them to "follow the body text color". */
-            btn->setToolTip(T(
-                "Right-click to use the body text color again.",
-                "Rechtsklick: wieder die Textfarbe verwenden."
-            ));
+            const bool isQuoteFill = (i == 12);
+            btn->setToolTip(
+                isQuoteFill
+                    ? T("Right-click to remove the blockquote background.", "Rechtsklick: Zitat-Hintergrund entfernen.")
+                    : T("Right-click to use the body text color again.", "Rechtsklick: wieder die Textfarbe verwenden.")
+            );
             btn->setContextMenuPolicy(Qt::CustomContextMenu);
-            connect(btn, &QPushButton::customContextMenuRequested, this, [this, i, btn](const QPoint& pos) {
+            connect(btn, &QPushButton::customContextMenuRequested, this, [this, i, isQuoteFill, btn](const QPoint& pos) {
                 QMenu menu(btn);
-                QAction* reset = menu.addAction(T("Use body text color", "Textfarbe verwenden"));
+                QAction* reset = menu.addAction(
+                    isQuoteFill
+                        ? T("Transparent (no fill)", "Kein Hintergrund")
+                        : T("Use body text color", "Textfarbe verwenden")
+                );
                 if (menu.exec(btn->mapToGlobal(pos)) == reset) {
                     resetOptionalColorSlot(i);
                 }
@@ -711,7 +725,7 @@ void SettingsDialog::updateColorButtonsUi() {
         ? AppearanceColors::fromQtPalette(QApplication::palette())
         : m_working.customColors;
 
-    const std::array<QColor, 12> cols = {{
+    const std::array<QColor, 13> cols = {{
         shown.canvasBg,
         shown.textFg,
         shown.accent,
@@ -724,6 +738,7 @@ void SettingsDialog::updateColorButtonsUi() {
         shown.h2Fg,
         shown.h3Fg,
         shown.inlineCodeFg,
+        shown.quoteBg,
     }};
 
     for (size_t i = 0; i < cols.size(); ++i) {
@@ -731,6 +746,9 @@ void SettingsDialog::updateColorButtonsUi() {
         if (cols[i].isValid()) {
             btn->setIcon(makeColorSwatchIcon(cols[i]));
             btn->setText(cols[i].name(QColor::HexRgb).toUpper());
+        } else if (i == 12) {
+            btn->setIcon(makeColorSwatchIcon(shown.canvasBg));
+            btn->setText(T("Transparent", "Kein Hintergrund"));
         } else {
             btn->setIcon(makeColorSwatchIcon(shown.textFg));
             btn->setText(T("Text color", "Textfarbe"));
@@ -756,6 +774,7 @@ void SettingsDialog::pickColorSlot(int colorIndex) {
         case 9: target = &c.h2Fg; break;
         case 10: target = &c.h3Fg; break;
         case 11: target = &c.inlineCodeFg; break;
+        case 12: target = &c.quoteBg; allowAlpha = true; break;
         default: return;
     }
 
@@ -763,8 +782,9 @@ void SettingsDialog::pickColorSlot(int colorIndex) {
     if (allowAlpha) {
         opts |= QColorDialog::ShowAlphaChannel;
     }
+    const QColor defaultSeed = (colorIndex == 12) ? QColor(c.canvasBg.red(), c.canvasBg.green(), c.canvasBg.blue(), 145) : c.textFg;
     const QColor chosen = QColorDialog::getColor(
-        target->isValid() ? *target : c.textFg,
+        target->isValid() ? *target : defaultSeed,
         this,
         T("Choose Color", "Farbe auswählen"),
         opts
@@ -788,6 +808,7 @@ void SettingsDialog::resetOptionalColorSlot(int colorIndex) {
         case 9: c.h2Fg = QColor(); break;
         case 10: c.h3Fg = QColor(); break;
         case 11: c.inlineCodeFg = QColor(); break;
+        case 12: c.quoteBg = QColor(); break;
         default: return;
     }
     updateColorButtonsUi();

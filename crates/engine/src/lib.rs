@@ -1236,4 +1236,47 @@ Dritte weich weitergeführt.
         // Formatter must remain 100% idempotent on already formatted output
         assert!(!session.format_active_document());
     }
+
+    #[test]
+    fn renders_tinted_blockquote_card_when_palette_quote_bg_is_configured() {
+        let mut measurer = kmark_layout::FallbackMeasurer;
+        let mut session = Session::new_headless();
+        session.insert_text("> Literarisches Zitat im Stil von Folio & Rag.");
+
+        let count_quote_bg_rects = |frame: &kmark_layout::ViewportFrame,
+                                    target: kmark_layout::Rgba| {
+            frame
+                .draw_cmds
+                .iter()
+                .filter(|cmd| {
+                    matches!(
+                        cmd,
+                        kmark_layout::DrawCmd::FillRect { color, rect, .. }
+                            if *color == target && rect.w > 100.0
+                    )
+                })
+                .count()
+        };
+
+        // Default Breeze palette (`quote_bg.a == 0`): no background card drawn behind plain blockquote
+        let folio_quote_bg = kmark_layout::Rgba::rgba(0xEA, 0xE2, 0xD3, 145);
+        let frame_default = session
+            .render_viewport(900.0, 600.0, &mut measurer)
+            .unwrap();
+        assert_eq!(count_quote_bg_rects(frame_default, folio_quote_bg), 0);
+
+        // Folio & Rag Cotton palette (`quote_bg` configured): warm tinted card is emitted behind blockquote
+        let mut folio_pal = kmark_layout::ThemePalette::breeze_light();
+        folio_pal.canvas_bg = kmark_layout::Rgba::rgb(0xFA, 0xF6, 0xEE);
+        folio_pal.text_fg = kmark_layout::Rgba::rgb(0x2C, 0x25, 0x1D);
+        folio_pal.accent = kmark_layout::Rgba::rgb(0xB8, 0x5A, 0x3A);
+        folio_pal.quote_bar = kmark_layout::Rgba::rgb(0xB8, 0x5A, 0x3A);
+        folio_pal.quote_bg = folio_quote_bg;
+        session.set_palette(folio_pal);
+
+        let frame_folio = session
+            .render_viewport(900.0, 600.0, &mut measurer)
+            .unwrap();
+        assert_eq!(count_quote_bg_rects(frame_folio, folio_quote_bg), 1);
+    }
 }

@@ -51,6 +51,7 @@ typedef struct KMarkPalette {
     KMarkRgba highlight_bg;
     KMarkRgba quote_bar;
     KMarkRgba quote_fg;
+    KMarkRgba quote_bg;        /* alpha 0 = transparent (no blockquote card fill) */
     KMarkRgba rule_line;
     KMarkRgba table_header_bg;
     KMarkRgba table_border;

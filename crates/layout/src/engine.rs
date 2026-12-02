@@ -262,6 +262,7 @@ struct HeightCacheConfigKey {
     line_spacing_hundredths: u32,
     word_wrap: bool,
     heading_marks_tag: u8,
+    has_quote_card: bool,
     ui_german: bool,
 }
 
@@ -286,6 +287,7 @@ impl HeightCacheConfigKey {
             line_spacing_hundredths: (config.line_spacing_scale.max(0.5) * 100.0).round() as u32,
             word_wrap: config.word_wrap,
             heading_marks_tag: marks_tag,
+            has_quote_card: config.palette.quote_bg.a > 0,
             ui_german: config.ui_german,
         }
     }
@@ -1628,6 +1630,11 @@ fn layout_single_block(
                 y += h;
             }
 
+            let has_quote_card = alert.is_none() && ctx.config.palette.quote_bg.a > 0;
+            if has_quote_card {
+                y += 4.0;
+            }
+
             let skip = usize::from(alert.is_some() && !reveal_raw);
             let quote_body_color = if alert.is_some() {
                 ctx.config.palette.text_fg
@@ -1660,12 +1667,22 @@ fn layout_single_block(
                 );
             }
 
+            if has_quote_card {
+                y += 4.0;
+            }
+
             let box_h = (y - box_top + 4.0).max(min_alert_h);
             if let Some(kind) = alert {
                 ctx.bg_cmds.push(DrawCmd::FillRect {
                     rect: RectF::new(content_x, box_top - 2.0 - scroll_y, prose_w, box_h),
                     color: ctx.config.palette.alert_color(kind).with_alpha(20),
                     radius: 4.0,
+                });
+            } else if ctx.config.palette.quote_bg.a > 0 {
+                ctx.bg_cmds.push(DrawCmd::FillRect {
+                    rect: RectF::new(content_x, box_top - 2.0 - scroll_y, prose_w, box_h),
+                    color: ctx.config.palette.quote_bg,
+                    radius: 6.0,
                 });
             }
             ctx.fg_cmds.push(DrawCmd::FillRect {
